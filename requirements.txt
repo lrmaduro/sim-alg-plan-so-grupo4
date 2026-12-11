@@ -1,0 +1,4 @@
+# Dependencias de ejecución (CLI)
+rich>=13.0
+questionary>=2.0
+plotext>=5.2
