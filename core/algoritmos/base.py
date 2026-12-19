@@ -18,4 +18,8 @@ class Algoritmo(ABC):
         Debe actualizar `estado`, `inicio`, `fin` y `restante` de cada proceso
         y registrar todos los tramos del diagrama de Gantt (incluyendo los de
         CPU ociosa con `id=None`).
+
+        La forma recomendada es usar `core.scheduler.Simulacion`, que lleva el
+        reloj, los estados, el Gantt y verifica la simulación al terminar
+        (ver FCFS y SJF como ejemplo).
         """
