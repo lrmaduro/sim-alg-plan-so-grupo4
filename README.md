@@ -1,21 +1,21 @@
 # Simulador de Algoritmos de Planificación de CPU
 
-Proyecto de **Sistemas Operativos** (Ingeniería Informática, UCAB) — Unidad 4: Administración del Procesador.
+Proyecto de **Sistemas Operativos** (Facultad de Ingeniería, Escuela de Ingeniería Informática, UCAB) — Unidad 4: Administración del Procesador (Grupo 4).
 
-El simulador implementa y compara cuatro algoritmos de planificación de CPU sobre un reloj discreto simulado (sin hilos reales), completamente desde consola (**CLI**):
+El simulador implementa y compara cuatro algoritmos clásicos de planificación de CPU sobre un reloj discreto simulado (sin hilos reales), completamente desde consola (**CLI**):
 
-| Algoritmo | Tipo |
-|---|---|
-| FCFS (*First Come, First Served*) | No apropiativo |
-| SJF (*Shortest Job First*) | No apropiativo |
-| Round Robin | Apropiativo, `quantum` configurable |
-| Prioridades | Con o sin desalojo (`menor número = mayor prioridad`) |
+| Algoritmo | Tipo | Estructura de datos |
+|---|---|---|
+| **FCFS** (*First Come, First Served*) | No apropiativo | `collections.deque` |
+| **SJF** (*Shortest Job First*) | No apropiativo | `heapq` `(rafaga, llegada, orden)` |
+| **Round Robin** | Apropiativo, `quantum` configurable (`> 0`) | `collections.deque` |
+| **Prioridades** | Con o sin desalojo (`menor número = mayor prioridad`) | `heapq` `(prioridad, llegada, orden)` |
 
-Para cada corrida calcula las métricas por proceso (retorno, espera, respuesta) y del sistema (promedios y utilización de CPU), muestra el diagrama de Gantt y gráficos comparativos en consola, indica automáticamente cuál fue el mejor algoritmo del caso y permite exportar reportes en CSV/JSON.
+Para cada simulación calcula las métricas por proceso (retorno, espera, respuesta) y del sistema (promedios y utilización de CPU), muestra el diagrama de Gantt con bloques de CPU ociosa (`IDLE`), transiciones de estado paso a paso y gráficos comparativos en consola, identifica automáticamente el mejor algoritmo del caso y exporta reportes estructurados en **CSV** y **JSON** (sin valores nulos).
 
 ## Requisitos
 
-- Python 3.11 o superior
+- Python 3.11 o superior (probado con Python 3.13 / 3.15).
 
 ## Instalación
 
@@ -30,44 +30,68 @@ pip install -r requirements-dev.txt
 ## Uso
 
 ```bash
-make run                                                                # menú interactivo en consola
-python main.py                                                          # menú interactivo en consola
-python main.py --archivo casos/conjunto1.csv --algoritmo rr --quantum 4 # ejecución directa
-python main.py --archivo casos/conjunto2.csv --comparar                 # comparar todos los algoritmos
-python main.py --archivo casos/conjunto2.csv --comparar --exportar salidas/reporte.json
+# Menú interactivo en consola (carga CSV/JSON, CRUD manual, generador aleatorio, comparación y exportación)
+make run
+python main.py
+
+# Ejecución directa de un algoritmo
+python main.py --archivo casos/conjunto1.csv --algoritmo fcfs
+python main.py --archivo casos/conjunto1.csv --algoritmo rr --quantum 2
+python main.py --archivo casos/conjunto2.csv --algoritmo prioridad --desalojo
+
+# Comparativa completa de los 4 algoritmos (con gráfico en terminal y conclusión automática)
+python main.py --archivo casos/conjunto1.csv --comparar --quantum 4
+python main.py --archivo casos/conjunto2.csv --comparar --desalojo
+
+# Comparativa con exportación de reporte a CSV o JSON
+python main.py --archivo casos/conjunto3.csv --comparar --exportar salidas/reporte.json
+python main.py --archivo casos/conjunto3.csv --comparar --exportar salidas/reporte.csv
 ```
+
+### Argumentos disponibles (`python main.py --help`)
+
+| Flag | Descripción |
+|---|---|
+| `--archivo RUTA` | Archivo `.csv` o `.json` con los procesos a simular. |
+| `--algoritmo {fcfs,sjf,rr,prioridad}` | Algoritmo individual a ejecutar (si se omite sin `--comparar`, abre el menú interactivo). |
+| `--quantum N` | Tamaño de *quantum* para Round Robin (entero `> 0`, por defecto `4`). |
+| `--desalojo` | Habilita desalojo (*preemptive*) en planificación por prioridades. |
+| `--comparar` | Ejecuta y compara los 4 algoritmos sobre el mismo conjunto. |
+| `--exportar RUTA` | Exporta los resultados y la comparativa a `.csv` o `.json`. |
 
 ## Pruebas y ejecutable
 
 ```bash
-make test       # ejecuta pytest
-make build      # genera el ejecutable CLI con PyInstaller en dist/
+make test       # ejecuta toda la suite pytest (233 pruebas)
+make build      # genera el ejecutable CLI con PyInstaller en dist/simulador-cpu
+./build.sh      # alternativa sin make (instala, corre pytest y compila)
 ```
 
-El ejecutable debe generarse en la misma plataforma donde se realizará la demo (PyInstaller no genera ejecutables cruzados).
+El ejecutable debe generarse en la misma plataforma donde se realizará la demo (`PyInstaller` no genera binarios cruzados).
 
 ## Estructura del Proyecto
 
 ```text
 .
-├── core/                    # Núcleo de simulación (solo librería estándar)
-│   ├── proceso.py           # Proceso (PCB) y Estado (enum)
-│   ├── scheduler.py         # Motor: Tramo, ResultadoSimulacion y simular()
-│   ├── metricas.py          # Retorno, espera, respuesta, promedios, % CPU y mejor algoritmo
+├── core/                    # Núcleo de simulación (solo librería estándar de Python)
+│   ├── proceso.py           # Proceso (PCB), Estado (enum) y validaciones
+│   ├── scheduler.py         # Motor: Simulacion, Tramo, EventoEstado, ResultadoSimulacion y simular()
+│   ├── metricas.py          # MetricasProceso, MetricasSistema, calcular_metricas(), mejor_algoritmo() y generar_comparativa()
 │   └── algoritmos/
 │       ├── base.py          # Interfaz abstracta Algoritmo
 │       ├── fcfs.py          # FCFS no apropiativo
 │       ├── sjf.py           # SJF no apropiativo
-│       ├── round_robin.py   # Round Robin con quantum configurable
+│       ├── round_robin.py   # Round Robin apropiativo con quantum configurable
 │       └── prioridad.py     # Prioridades con o sin desalojo
 ├── ui/
-│   └── cli.py               # Interfaz de consola (rich + questionary + plotext)
+│   ├── cli.py               # Flujos CLI (argparse) y menús interactivos (questionary)
+│   └── vistas.py            # Renderizado de tablas, diagrama de Gantt (rich) y gráficos (plotext)
 ├── utils/
-│   ├── archivos.py          # Carga/guardado de procesos y exportación de reportes (CSV/JSON)
-│   └── generador.py         # Generador aleatorio reproducible de procesos
-├── casos/                   # Conjuntos de prueba (1, 2 y propio)
-├── tests/                   # Suite de pruebas con pytest
-├── docs/                    # Manual de usuario (PDF) y presentación
+│   ├── archivos.py          # Carga/guardado de procesos (CSV/JSON) y exportación de reportes sin nulos
+│   └── generador.py         # Generador aleatorio reproducible de procesos (con semilla)
+├── casos/                   # Conjuntos de prueba (1, 2 y 3) y tabla de resultados esperados
+├── tests/                   # Suite automatizada en pytest (233 pruebas)
+├── docs/                    # Manual de usuario (PDF/MD) y presentación (PDF)
 ├── main.py                  # Punto de entrada CLI
 ├── Makefile                 # install, run, test, build, clean
 └── build.sh                 # Script de compilación sin make
@@ -75,7 +99,7 @@ El ejecutable debe generarse en la misma plataforma donde se realizará la demo 
 
 ## Formato de los archivos de procesos
 
-CSV con encabezado:
+### CSV (con encabezado)
 
 ```csv
 id,llegada,rafaga,prioridad
@@ -83,11 +107,32 @@ P1,0,8,3
 P2,1,4,1
 ```
 
-La prioridad es un número entero; **un número menor indica mayor prioridad**.
+### JSON (lista de objetos)
 
-## Fórmulas de Métricas
+```json
+[
+  {"id": "P1", "llegada": 0, "rafaga": 8, "prioridad": 3},
+  {"id": "P2", "llegada": 1, "rafaga": 4, "prioridad": 1}
+]
+```
+
+La prioridad es un número entero opcional (por defecto `0`); **un número menor indica mayor prioridad** (`1 > 2 > 3`). Los IDs deben ser únicos sin distinguir mayúsculas (`P1` y `p1` se consideran repetidos).
+
+## Fórmulas de Métricas y Criterio de Comparación
 
 - **Tiempo de Retorno (TAT):** `Finalización - Llegada`
 - **Tiempo de Espera (WT):** `Retorno - Ráfaga`
 - **Tiempo de Respuesta (RT):** `Primera ejecución - Llegada`
+- **Promedios del sistema:** `Suma de la métrica / Número de procesos`
 - **Utilización de CPU (%):** `(Tiempo de CPU ocupada / Tiempo total) * 100`
+- **Mejor algoritmo:** menor tiempo promedio de espera (`WT`); en caso de empate desempata por menor retorno promedio (`TAT`), luego menor respuesta promedio (`RT`) y finalmente mayor utilización de CPU.
+
+## Equipo de Desarrollo (Grupo 4)
+
+| Integrante | Rol |
+|---|---|
+| **Marcello Fasano** | Arquitecto del Kernel de Simulación |
+| **Luis Maduro** | Ingeniero de Analítica del CPU |
+| **Rodrigo Moraurt** | Diseñador de Experiencia en Consola |
+| **Alan Ovalles** | Asegurador del Sistema (QA y Empaquetado) |
+| **Pablo Morillo** | Estratega de Documentación Técnica |
