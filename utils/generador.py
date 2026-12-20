@@ -1,5 +1,7 @@
 """Generador aleatorio de conjuntos de procesos para pruebas y demostraciones."""
 
+from __future__ import annotations
+
 import random
 
 from core.proceso import Proceso
@@ -15,6 +17,13 @@ def generar_procesos(
     """Genera `cantidad` procesos con valores aleatorios (reproducibles con `semilla`)."""
     if cantidad <= 0:
         raise ValueError("La cantidad de procesos debe ser mayor que 0.")
+    if max_llegada < 0:
+        raise ValueError("La llegada máxima debe ser mayor o igual que 0.")
+    if max_rafaga < 1:
+        raise ValueError("La ráfaga máxima debe ser mayor o igual que 1.")
+    if max_prioridad < 1:
+        raise ValueError("La prioridad máxima debe ser mayor o igual que 1.")
+
     azar = random.Random(semilla)
     return [
         Proceso(
