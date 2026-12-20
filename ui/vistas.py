@@ -200,7 +200,7 @@ def mostrar_comparativa(
     tabla.add_column("Evaluación", justify="center")
 
     for m in lista_metricas:
-        es_mejor = m.algoritmo == mejor.algoritmo
+        es_mejor = m is mejor
         marca = "[bold green]★ Mejor[/bold green]" if es_mejor else ""
         estilo_fila = "bold green" if es_mejor else ""
         tabla.add_row(

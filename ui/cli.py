@@ -15,7 +15,6 @@ from rich.panel import Panel
 
 from core.algoritmos import ALGORITMOS, Algoritmo, Prioridad, RoundRobin
 from core.metricas import (
-    MetricasProceso,
     MetricasSistema,
     calcular_metricas,
     mejor_algoritmo,
@@ -67,53 +66,9 @@ def _etiqueta_algoritmo(algoritmo: Algoritmo) -> str:
     return algoritmo.nombre
 
 
-def _obtener_metricas(resultado: ResultadoSimulacion) -> tuple[MetricasSistema, bool]:
-    """Calcula las métricas vía `core.metricas`, con respaldo temporal si falta."""
-    try:
-        return calcular_metricas(resultado), False
-    except NotImplementedError:
-        por_proceso = [
-            MetricasProceso(
-                id=p.id,
-                retorno=(p.fin or 0) - p.llegada,
-                espera=((p.fin or 0) - p.llegada) - p.rafaga,
-                respuesta=(p.inicio if p.inicio is not None else p.llegada) - p.llegada,
-            )
-            for p in resultado.procesos
-        ]
-        n = len(por_proceso) or 1
-        tiempo_total = resultado.gantt[-1].fin if resultado.gantt else 0
-        tiempo_ocupado = sum(t.duracion for t in resultado.gantt if not t.ocioso)
-        utilizacion = (tiempo_ocupado / tiempo_total * 100.0) if tiempo_total > 0 else 0.0
-
-        return (
-            MetricasSistema(
-                algoritmo=resultado.algoritmo,
-                por_proceso=por_proceso,
-                retorno_promedio=sum(m.retorno for m in por_proceso) / n,
-                espera_promedio=sum(m.espera for m in por_proceso) / n,
-                respuesta_promedio=sum(m.respuesta for m in por_proceso) / n,
-                utilizacion_cpu=utilizacion,
-            ),
-            True,
-        )
-
-
-def _seleccionar_mejor(lista_metricas: list[MetricasSistema]) -> MetricasSistema:
-    """Obtiene el mejor algoritmo delegando en `core.metricas.mejor_algoritmo`."""
-    try:
-        return mejor_algoritmo(lista_metricas)
-    except NotImplementedError:
-        return min(
-            lista_metricas,
-            key=lambda m: (m.espera_promedio, m.retorno_promedio, -m.utilizacion_cpu),
-        )
-
-
 def _exportar_reporte(metricas: list[MetricasSistema], ruta_str: str) -> None:
     """Exporta métricas a CSV o JSON según la extensión de `ruta_str`."""
     ruta = Path(ruta_str)
-    ruta.parent.mkdir(parents=True, exist_ok=True)
     ext = ruta.suffix.lower()
     try:
         if ext == ".csv":
@@ -124,10 +79,8 @@ def _exportar_reporte(metricas: list[MetricasSistema], ruta_str: str) -> None:
             consola.print(f"[red]Extensión no soportada '{ext}'. Use .csv o .json.[/red]")
             return
         consola.print(f"[green]Reporte exportado correctamente en:[/green] {ruta}")
-    except NotImplementedError as aviso:
-        consola.print(f"[yellow]Exportación no disponible aún: {aviso}[/yellow]")
-    except OSError as error:
-        consola.print(f"[red]No se pudo escribir el archivo '{ruta}': {error}[/red]")
+    except (ValueError, OSError) as error:
+        consola.print(f"[red]No se pudo exportar el reporte en '{ruta}': {error}[/red]")
 
 
 # ---------------------------------------------------------------------------
@@ -153,12 +106,7 @@ def _correr_algoritmo(
         consola.print(f"[red]Error en la simulación ({clave}): {error}[/red]")
         return None
 
-    metricas, respaldo = _obtener_metricas(resultado)
-    if respaldo:
-        consola.print(
-            "[dim yellow]Nota: usando cálculo temporal de métricas mientras "
-            "se implementa core/metricas.py.[/dim yellow]"
-        )
+    metricas = calcular_metricas(resultado)
     mostrar_resultado_individual(resultado, metricas, mostrar_eventos=mostrar_eventos)
     return resultado, metricas
 
@@ -170,7 +118,6 @@ def _correr_comparativa(
 ) -> list[MetricasSistema]:
     """Ejecuta todos los algoritmos disponibles y muestra la comparativa."""
     lista_metricas: list[MetricasSistema] = []
-    aviso_respaldo = False
 
     for clave in ("fcfs", "sjf", "rr", "prioridad"):
         try:
@@ -184,19 +131,12 @@ def _correr_comparativa(
             consola.print(f"[red]Error ejecutando '{clave}': {error}[/red]")
             continue
 
-        metricas, respaldo = _obtener_metricas(resultado)
-        aviso_respaldo = aviso_respaldo or respaldo
+        metricas = calcular_metricas(resultado)
         mostrar_gantt(resultado)
         lista_metricas.append(metricas)
 
-    if aviso_respaldo:
-        consola.print(
-            "[dim yellow]Nota: usando cálculo temporal de métricas mientras "
-            "se implementa core/metricas.py.[/dim yellow]"
-        )
-
     if lista_metricas:
-        mostrar_comparativa(lista_metricas, _seleccionar_mejor(lista_metricas))
+        mostrar_comparativa(lista_metricas, mejor_algoritmo(lista_metricas))
     return lista_metricas
 
 
@@ -283,7 +223,7 @@ def _menu_gestionar_procesos(procesos: list[Proceso]) -> list[Proceso]:
             if not pid:
                 continue
             pid = pid.strip()
-            if any(p.id == pid for p in procesos):
+            if any(p.id.casefold() == pid.casefold() for p in procesos):
                 consola.print(f"[red]Ya existe un proceso con ID '{pid}'.[/red]")
                 continue
             llegada = _pedir_entero("Tiempo de llegada (>= 0):", "0", minimo=0)
@@ -355,6 +295,8 @@ def _pausar() -> None:
 
 def _menu_interactivo(quantum_inicial: int = 4, desalojo_inicial: bool = False) -> None:
     """Bucle principal del menú interactivo en consola."""
+    if quantum_inicial <= 0:
+        raise ValueError("El quantum debe ser mayor que 0.")
     procesos: list[Proceso] = []
     quantum = quantum_inicial
     desalojo = desalojo_inicial
@@ -528,6 +470,9 @@ def _menu_interactivo(quantum_inicial: int = 4, desalojo_inicial: bool = False) 
 def ejecutar_cli(args: Namespace) -> None:
     """Ejecuta el simulador en modo directo (con flags) o interactivo."""
     try:
+        if args.quantum <= 0:
+            raise ValueError("El quantum debe ser mayor que 0.")
+
         if not args.algoritmo and not args.comparar:
             if args.archivo:
                 consola.print(
