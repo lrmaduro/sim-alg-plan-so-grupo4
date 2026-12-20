@@ -3,9 +3,11 @@
 Estructura sugerida para la cola de listos: collections.deque.
 """
 
+from collections import deque
+
 from core.algoritmos.base import Algoritmo
 from core.proceso import Proceso
-from core.scheduler import ResultadoSimulacion
+from core.scheduler import ResultadoSimulacion, Simulacion
 
 
 class RoundRobin(Algoritmo):
@@ -17,4 +19,25 @@ class RoundRobin(Algoritmo):
         self.quantum = quantum
 
     def planificar(self, procesos: list[Proceso]) -> ResultadoSimulacion:
-        raise NotImplementedError("Pendiente: módulo de kernel (Marcello Fasano)")
+        sim = Simulacion(procesos)
+        cola_listos: deque[Proceso] = deque()
+
+        while sim.hay_llegadas_pendientes or cola_listos:
+            cola_listos.extend(sim.admitir_llegadas())
+
+            if not cola_listos:
+                sim.esperar_hasta(sim.proxima_llegada)
+                continue
+
+            proceso = cola_listos.popleft()
+            sim.despachar(proceso)
+            sim.ejecutar(proceso, self.quantum)
+
+            # Los que llegaron durante el quantum esperan antes que el
+            # proceso desalojado al final de ese quantum
+            cola_listos.extend(sim.admitir_llegadas())
+            if not proceso.terminado:
+                sim.desalojar(proceso)
+                cola_listos.append(proceso)
+
+        return sim.resultado(self.nombre)
